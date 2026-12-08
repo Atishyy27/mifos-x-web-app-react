@@ -6,7 +6,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/.
  */
 import { useState } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 
 import { useAppDispatch } from '@/app/hook'
@@ -18,7 +18,6 @@ import {
   getFineractErrorMessage,
   getPendingRenewal,
 } from '@/lib/password-renewal'
-import { returnPath } from '@/lib/two-factor'
 import { loginUser, logout, TWO_FACTOR } from '@/pages/login/loginSlice'
 import NewPasswordForm from '@/pages/login/NewPasswordForm'
 import { useTheme } from '@/hooks/use-theme'
@@ -33,7 +32,6 @@ import mifosLogoDark from '@/assets/images/image-removebg-preview-transparent.pn
 const RenewPassword = () => {
   const { t } = useTranslation('auth')
   const navigate = useNavigate()
-  const location = useLocation()
   const dispatch = useAppDispatch()
   const { isDark } = useTheme()
   // Read once: a successful save signs in, which clears the pending renewal.
@@ -85,12 +83,12 @@ const RenewPassword = () => {
       })
     )
     if (loginUser.fulfilled.match(result)) {
-      navigate(returnPath(location.state), { replace: true })
+      navigate('/home', { replace: true })
       return null
     }
     // The new password is in; a one-time code is the last step.
     if (result.payload === TWO_FACTOR) {
-      navigate('/two-factor', { replace: true, state: location.state })
+      navigate('/two-factor', { replace: true })
       return null
     }
 
