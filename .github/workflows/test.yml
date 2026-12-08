@@ -1,0 +1,30 @@
+name: test
+
+# Fork-only CI: runs the upstream lint, build and unit-test steps on PRs into this
+# private ci/ branch, so a commit can be checked before it goes to openMF.
+on:
+  pull_request:
+    branches:
+      - ci/test-base
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - run: npm ci
+      - run: npm run lint
+      - run: npx prettier --check --ignore-unknown .
+      - run: npm run build
+      - run: npm run test:coverage
