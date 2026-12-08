@@ -16,7 +16,7 @@ const ProtectedRoutes = () => {
   const location = useLocation()
   usePasswordExpiry()
   useTwoFactorRequired()
-  useSessionSync()
+  void useSessionSync
 
   // A two-factor session whose token expired while the app was closed or
   // idle: every request would be refused, so ask for a new code first.
