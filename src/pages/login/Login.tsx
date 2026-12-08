@@ -41,7 +41,6 @@ import { LanguageSwitcher } from '@/components/custom/language-switcher/Language
 import { envConfig } from '@/lib/env-config'
 import { getTenantId, getTenantOptions, setTenantId } from '@/lib/http-client'
 import { isOidcUsable } from '@/lib/oidc-config'
-import { returnPath } from '@/lib/two-factor'
 import OidcLoginButton from '@/pages/login/OidcLoginButton'
 import { useTheme } from '@/hooks/use-theme'
 
@@ -62,9 +61,9 @@ const Login = () => {
 
   useEffect(() => {
     if (user) {
-      navigate(returnPath(location.state), { replace: true })
+      navigate('/home')
     }
-  }, [user, navigate, location.state])
+  }, [user, navigate])
 
   const dispatch = useDispatch<AppDispatch>()
   const { loading, error } = useSelector((state: RootState) => state.auth)
@@ -97,10 +96,8 @@ const Login = () => {
     setTenantId(tenant)
     const result = await dispatch(loginUser({ ...form, rememberMe }))
     if (loginUser.rejected.match(result)) {
-      if (result.payload === RENEW_PASSWORD)
-        navigate('/renew-password', { state: location.state })
-      if (result.payload === TWO_FACTOR)
-        navigate('/two-factor', { state: location.state })
+      if (result.payload === RENEW_PASSWORD) navigate('/renew-password')
+      if (result.payload === TWO_FACTOR) navigate('/two-factor')
     }
   }
 
