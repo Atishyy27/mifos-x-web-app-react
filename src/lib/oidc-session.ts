@@ -263,8 +263,6 @@ const requestRenewal = async (staleToken: string): Promise<RenewalOutcome> => {
 
     return { status: 'renewed', token: adopt(user) }
   } catch (error) {
-    if (generation !== sessionGeneration) return { status: 'unavailable' }
-
     // A renewal racing the automaticSilentRenew timer can lose the refresh
     // token to it and fail with invalid_grant even though the session is
     // healthy. When that race is possible, wait for the other renewal to
