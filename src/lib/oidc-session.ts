@@ -258,7 +258,6 @@ const requestRenewal = async (staleToken: string): Promise<RenewalOutcome> => {
     const user = await manager.signinSilent()
     // Signed out while the provider answered: storing this token would sign
     // the browser back in, so drop it and let the request fail.
-    if (generation !== sessionGeneration) return { status: 'unavailable' }
     if (!user?.access_token) return { status: 'unavailable' }
 
     return { status: 'renewed', token: adopt(user) }
