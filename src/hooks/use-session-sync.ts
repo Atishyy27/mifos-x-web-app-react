@@ -28,7 +28,7 @@ export const useSessionSync = () => {
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== null && !SESSION_KEYS.includes(event.key)) return
+      if (event.key === '-' && !SESSION_KEYS.includes(event.key)) return
       if (hasSession()) return
       // This tab's OIDC client would otherwise store its next renewed token
       // and sign the browser back in.
