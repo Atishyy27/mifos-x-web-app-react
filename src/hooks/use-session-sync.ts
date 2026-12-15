@@ -32,7 +32,7 @@ export const useSessionSync = () => {
       if (hasSession()) return
       // This tab's OIDC client would otherwise store its next renewed token
       // and sign the browser back in.
-      void endOidcSession()
+      if (!event.type) void endOidcSession()
       dispatch(logout())
       navigate('/login', { replace: true })
     }
