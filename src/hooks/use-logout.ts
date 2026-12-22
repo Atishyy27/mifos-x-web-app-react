@@ -12,6 +12,7 @@ import { useAppDispatch } from '@/app/hook'
 import fineract from '@/lib/axios'
 import { getAuthToken, getTwoFactorToken } from '@/lib/http-client'
 import { getOidcUserManager } from '@/lib/oidc-config'
+import { markOidcSessionEnded } from '@/lib/oidc-session'
 import { invalidateAccessToken } from '@/lib/two-factor'
 import { logout } from '@/pages/login/loginSlice'
 
@@ -48,16 +49,17 @@ export const useLogout = () => {
       await invalidateAccessToken(fineract, authKey, twoFactorToken)
     }
 
+    markOidcSessionEnded()
     dispatch(logout())
 
     if (manager && oidcUser) {
       try {
-        // signoutRedirect() reads the stored user to set id_token_hint and
-        // removes it itself, so it has to run before any cleanup of ours —
-        // without that hint a provider may decline to end its session.
+        // Without id_token_hint a provider may decline to end its session. It
+        // is passed here because another tab may already have removed the
+        // stored user that signoutRedirect() would read it from.
         // Hands the browser to the provider, which returns to
         // post_logout_redirect_uri; nothing after this runs.
-        await manager.signoutRedirect()
+        await manager.signoutRedirect({ id_token_hint: oidcUser.id_token })
         return
       } catch (error) {
         // A provider without an end session endpoint, or one that is
