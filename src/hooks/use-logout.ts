@@ -12,6 +12,7 @@ import { useAppDispatch } from '@/app/hook'
 import fineract from '@/lib/axios'
 import { getAuthToken, getTwoFactorToken } from '@/lib/http-client'
 import { getOidcUserManager } from '@/lib/oidc-config'
+import { markOidcSessionEnded } from '@/lib/oidc-session'
 import { invalidateAccessToken } from '@/lib/two-factor'
 import { logout } from '@/pages/login/loginSlice'
 
@@ -48,6 +49,7 @@ export const useLogout = () => {
       await invalidateAccessToken(fineract, authKey, twoFactorToken)
     }
 
+    markOidcSessionEnded()
     dispatch(logout())
 
     if (manager && oidcUser) {
