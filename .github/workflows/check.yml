@@ -1,0 +1,49 @@
+name: check
+on: { push: { branches: ['ci/477-run-*'] } }
+permissions: { contents: read }
+defaults: { run: { shell: bash } }
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - { uses: actions/checkout@v4, with: { repository: Atishyy27/mifos-x-web-app-react, ref: b829f462fd40122e663a341c55211271220d2003 } }
+      - { uses: actions/setup-node@v4, with: { node-version-file: .nvmrc, cache: npm } }
+      - run: npm ci
+      - name: prettier
+        run: |
+          npx prettier --write --log-level warn src/pages/shares src/locales
+          git diff > /tmp/p.patch
+          echo PATCH-BEGIN; cat /tmp/p.patch; echo PATCH-END
+          test ! -s /tmp/p.patch
+          npx prettier --check --ignore-unknown .
+      - { name: eslint, if: always(), run: npm run lint }
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - { uses: actions/checkout@v4, with: { repository: Atishyy27/mifos-x-web-app-react, ref: b829f462fd40122e663a341c55211271220d2003, fetch-depth: 0 } }
+      - { uses: actions/setup-node@v4, with: { node-version-file: .nvmrc, cache: npm } }
+      - { uses: actions/setup-java@v4, with: { distribution: temurin, java-version: '17' } }
+      - run: npm ci
+      - name: build
+        run: npm run build 2>&1 | tail -40
+      - name: new tests, dev then fix
+        if: always()
+        run: |
+          T=src/pages/shares/create-shares-account/__tests__/CreateSharesAccountCharges.test.tsx
+          git checkout -q d61c444c53bdf4c14bf3044741ccf207268a4cf5 -- src/pages/shares/create-shares-account/CreateSharesAccount.tsx src/pages/shares/shares-account-stepper
+          b=0; npx vitest run $T > /tmp/a.log 2>&1 || b=$?
+          echo "RESULT dev exit=$b"; grep -E 'Tests |✓|×|FAIL' /tmp/a.log | head -20
+          git checkout -q HEAD -- src
+          a=0; npx vitest run $T > /tmp/b.log 2>&1 || a=$?
+          echo "RESULT fix exit=$a"; grep -E 'Tests |✓|×' /tmp/b.log | head -20
+          [ $a = 0 ] || tail -90 /tmp/b.log
+          test $b -ne 0 && test $a -eq 0
+      - name: all unit tests
+        if: always()
+        run: npm run test:coverage 2>&1 | grep -vE '^ .*\|' | tail -40
+      - { name: e2e types, if: always(), run: npm run typecheck:e2e }
+      - name: playwright helper specs
+        if: always()
+        run: npm run test:e2e:unit 2>&1 | tail -8
