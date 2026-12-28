@@ -5,6 +5,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/.
  */
+import { useTranslation } from 'react-i18next'
+
 import AppSelect from '@/components/custom/select/AppSelect'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -17,13 +19,18 @@ interface SharesAccountDetailsStepProps {
   formData: AccountRequest
   onChange: (data: AccountRequest) => void
   template: GetAccountsTypeTemplateResponse | undefined
+  onProductChange: (productId: number) => void
+  loadingProduct: boolean
 }
 
 const SharesAccountDetailsStep = ({
   formData,
   onChange,
   template,
+  onProductChange,
+  loadingProduct,
 }: SharesAccountDetailsStepProps) => {
+  const { t } = useTranslation('clients')
   const productOptions = Array.from(template?.productOptions ?? []).map(p => ({
     id: p.id!.toString(),
     name: p.name!,
@@ -36,9 +43,14 @@ const SharesAccountDetailsStep = ({
           selectLabel="Product Name*"
           selectPlaceholder="Select Product"
           selectValue={formData.productId?.toString() ?? ''}
-          selectOnChange={val => onChange({ ...formData, productId: +val })}
+          selectOnChange={val => onProductChange(+val)}
           selectOptions={productOptions}
         />
+        {loadingProduct && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t('sharesAccountApplication.loadingProduct')}
+          </p>
+        )}
       </div>
 
       <div className="flex flex-col md:flex-row gap-6">

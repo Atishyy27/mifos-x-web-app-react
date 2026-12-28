@@ -8,6 +8,14 @@
 import { AppBreadCrumbs } from '@/components/custom/breadcrumbs/AppBreadCrumbs'
 import SharesAccountDetailsStep from '../shares-account-stepper/SharesAccountDetailsStep'
 import SharesAccountTermsStep from '../shares-account-stepper/SharesAccountTermsStep'
+import SharesAccountChargesStep from '../shares-account-stepper/SharesAccountChargesStep'
+import SharesAccountPreviewStep from '../shares-account-stepper/SharesAccountPreviewStep'
+import {
+  productCharges,
+  toChargesRequest,
+  type SharesAccountCharge,
+  type SharesAccountProductTemplate,
+} from '../shares-account-stepper/shares-account-charges'
 import { getConfiguration } from '@/lib/fineract-openapi'
 import { todayInputValue } from '@/lib/date-utils'
 import {
@@ -17,7 +25,8 @@ import {
   type GetAccountsTypeTemplateResponse,
   type GetClientsSavingsAccounts,
 } from '@/fineract-api'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import MultiStepForm from '@/components/custom/multi-step-form/MultiStepForm'
 import { useNavigate, useParams } from 'react-router-dom'
 
@@ -27,10 +36,18 @@ const clientApi = new ClientApi(getConfiguration())
 const CreateSharesAccount = () => {
   const navigate = useNavigate()
   const { id } = useParams()
+  const { t } = useTranslation('clients')
   const [template, setTemplate] = useState<GetAccountsTypeTemplateResponse>()
   const [savingsAccounts, setSavingsAccounts] = useState<
     GetClientsSavingsAccounts[]
   >([])
+  const [productTemplate, setProductTemplate] =
+    useState<SharesAccountProductTemplate>()
+  const [loadingProduct, setLoadingProduct] = useState(false)
+  const [charges, setCharges] = useState<SharesAccountCharge[]>([])
+  // The product the latest template request is for, so a slow earlier
+  // response does not overwrite the product picked after it
+  const requestedProduct = useRef<number | undefined>(undefined)
 
   // fetch initial data
   useEffect(() => {
@@ -49,9 +66,50 @@ const CreateSharesAccount = () => {
     fetchInitialData()
   }, [id])
 
+  const handleProductChange = async (productId: number) => {
+    requestedProduct.current = productId
+    setFormData(form => ({ ...form, productId }))
+    setProductTemplate(undefined)
+    setCharges([])
+    setLoadingProduct(true)
+    try {
+      const response = await shareAccountApi.template7(
+        'share',
+        Number(id),
+        productId
+      )
+      if (requestedProduct.current !== productId) return
+      const data = response.data as SharesAccountProductTemplate
+      setProductTemplate(data)
+      setCharges(productCharges(data))
+    } catch (err) {
+      console.error('Failed to fetch shares product template: ', err)
+    } finally {
+      if (requestedProduct.current === productId) setLoadingProduct(false)
+    }
+  }
+
+  // Without the product's data its charges would be left out of the account
+  const validateDetails = () => {
+    if (!formData.productId || productTemplate) return null
+    return loadingProduct
+      ? t('sharesAccountApplication.loadingProduct')
+      : t('sharesAccountApplication.productFailed')
+  }
+
+  const validateCharges = () => {
+    const charge = charges.find(({ amount }) => amount === undefined)
+    return charge
+      ? t('sharesAccountApplication.chargeAmount', { charge: charge.name })
+      : null
+  }
+
   const handleSubmit = async () => {
     try {
-      await shareAccountApi.createAccount('share', formData)
+      await shareAccountApi.createAccount('share', {
+        ...formData,
+        charges: toChargesRequest(charges),
+      })
       navigate(`/clients/${id}/general`)
     } catch (error) {
       console.error('Error while submitting', error)
@@ -82,8 +140,11 @@ const CreateSharesAccount = () => {
           formData={formData}
           onChange={setFormData}
           template={template}
+          onProductChange={handleProductChange}
+          loadingProduct={loadingProduct}
         />
       ),
+      validate: validateDetails,
     },
     {
       title: 'TERMS',
@@ -91,6 +152,28 @@ const CreateSharesAccount = () => {
         <SharesAccountTermsStep
           formData={formData}
           onChange={setFormData}
+          savingsAccounts={savingsAccounts}
+        />
+      ),
+    },
+    {
+      title: t('sharesAccountApplication.steps.charges'),
+      component: (
+        <SharesAccountChargesStep
+          charges={charges}
+          onChange={setCharges}
+          productTemplate={productTemplate}
+        />
+      ),
+      validate: validateCharges,
+    },
+    {
+      title: t('sharesAccountApplication.steps.preview'),
+      component: (
+        <SharesAccountPreviewStep
+          formData={formData}
+          charges={charges}
+          template={template}
           savingsAccounts={savingsAccounts}
         />
       ),
