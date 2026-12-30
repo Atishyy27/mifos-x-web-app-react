@@ -1,0 +1,17 @@
+name: check
+on: { push: { branches: ['ci/360-run-*'] } }
+permissions: { contents: read }
+jobs:
+  red:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - { uses: actions/checkout@v4, with: { repository: Atishyy27/mifos-x-web-app-react, ref: a2c946f93bc59ef4b50956becdac5409d08b7812, fetch-depth: 0 } }
+      - { uses: actions/setup-node@v4, with: { node-version-file: .nvmrc, cache: npm } }
+      - run: npm ci
+      - shell: bash {0}
+        run: |
+          git fetch -q origin c269e6b7b7707d5d9bda75f8f01d78e3e5e0d7db
+          git checkout -q c269e6b7b7707d5d9bda75f8f01d78e3e5e0d7db -- src/lib/oidc-session.ts
+          npx vitest run src/lib/__tests__/oidc-session.sdk.test.tsx
+          true
