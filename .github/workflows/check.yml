@@ -1,0 +1,89 @@
+name: check
+on: { push: { branches: ['ci/448-run-*'] } }
+permissions: { contents: read }
+defaults: { run: { shell: bash } }
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { part: [lint, unit, build, e2etypes, browser] } }
+    steps:
+      - { uses: actions/checkout@v4, with: { repository: Atishyy27/mifos-x-web-app-react, ref: d9faa7c5797fa2a330d7a650b4baa8135b7173c4 } }
+      - if: matrix.part == 'browser'
+        run: docker compose -f docker-compose.e2e.yml up -d
+      - { uses: actions/setup-node@v4, with: { node-version-file: .nvmrc, cache: npm } }
+      - { uses: actions/setup-java@v4, with: { distribution: temurin, java-version: '17' } }
+      - run: npm ci
+      - if: matrix.part == 'lint'
+        run: npx prettier --check --ignore-unknown . && npm run lint
+      - if: matrix.part == 'unit'
+        run: |
+          npm run generate-sdk > /dev/null
+          npm run test:coverage 2>&1 | grep -vE '^ .*\|' | tail -40
+      - { if: matrix.part == 'build', run: npm run build }
+      - if: matrix.part == 'e2etypes'
+        run: npm run generate-sdk > /dev/null && npm run typecheck:e2e && npm run test:e2e:unit
+      - if: matrix.part == 'browser'
+        run: |
+          npx playwright install --with-deps chromium
+          npm run build
+          docker compose -f docker-compose.e2e.yml up -d --wait --wait-timeout 600
+          cat > seed.py <<'PY'
+          import json,ssl,urllib.request,urllib.error,base64,sys
+          C=ssl._create_unverified_context(); B='https://localhost:3000/fineract-provider/api/v1'
+          H={'Authorization':'Basic '+base64.b64encode(b'mifos:password').decode(),'Fineract-Platform-TenantId':'default','Content-Type':'application/json'}
+          def call(m,p,b=None,show=900):
+              r=urllib.request.Request(B+p,method=m,headers=H,data=json.dumps(b).encode() if b is not None else None)
+              try:
+                  with urllib.request.urlopen(r,context=C) as x: s,t=x.status,x.read().decode()
+              except urllib.error.HTTPError as e: s,t=e.code,e.read().decode()
+              print(f'\n>> {m} {p}\n   sent {json.dumps(b)[:300]}\n   {s} {t[:show]}',flush=True)
+              try: return s,json.loads(t)
+              except Exception: return s,t
+          D={'dateFormat':'dd MMMM yyyy','locale':'en'}
+          _,c=call('POST','/clients',{**D,'officeId':1,'firstname':'Asha','lastname':'Holder','legalFormId':1,'active':True,'activationDate':'01 January 2025','submittedOnDate':'01 January 2025'}); cid=c['clientId']
+          _,sp=call('POST','/savingsproducts',{'name':'Div Savings','shortName':'DVSV','currencyCode':'USD','digitsAfterDecimal':2,'inMultiplesOf':1,'nominalAnnualInterestRate':1,'interestCompoundingPeriodType':1,'interestPostingPeriodType':4,'interestCalculationType':1,'interestCalculationDaysInYearType':365,'accountingRule':1,'locale':'en'})
+          _,sa=call('POST','/savingsaccounts',{**D,'clientId':cid,'productId':sp['resourceId'],'submittedOnDate':'01 January 2025'}); sid=sa['savingsId']
+          call('POST',f'/savingsaccounts/{sid}?command=approve',{**D,'approvedOnDate':'01 January 2025'},200); call('POST',f'/savingsaccounts/{sid}?command=activate',{**D,'activatedOnDate':'01 January 2025'},200)
+          def prod(n,s): return call('POST','/products/share',{'locale':'en','name':n,'shortName':s,'description':n,'currencyCode':'USD','digitsAfterDecimal':2,'inMultiplesOf':1,'totalShares':1000,'sharesIssued':1000,'unitPrice':10,'minimumShares':1,'nominalShares':10,'maximumShares':100,'allowDividendCalculationForInactiveClients':True,'accountingRule':1,'marketPricePeriods':[],'chargesSelected':[]})[1]['resourceId']
+          p=prod('Member Shares','MSHR'); empty=prod('Empty Shares','ESHR')
+          _,a=call('POST','/accounts/share',{**D,'clientId':cid,'productId':p,'submittedDate':'01 January 2025','applicationDate':'01 January 2025','requestedShares':10,'savingsAccountId':sid,'externalId':'x1'}); aid=a['resourceId']
+          call('POST',f'/accounts/share/{aid}?command=approve',{**D,'approvedDate':'01 January 2025','note':''},200); call('POST',f'/accounts/share/{aid}?command=activate',{**D,'activatedDate':'01 January 2025'},200)
+          u=f'/shareproduct/{p}/dividend'
+          def div(s,e,amt,q=u,loc='en'): return call('POST',q,{'dividendPeriodStartDate':s,'dividendPeriodEndDate':e,'dividendAmount':amt,'dateFormat':'yyyy-MM-dd','locale':loc},700)
+          div('2025-01-01','2025-03-31',1250)
+          div('2025-04-01','2025-06-30',980.5)
+          call('PUT',u+'/1?command=approve',{})
+          PY
+          python3 seed.py > seed.log 2>&1 || (tail -30 seed.log; exit 1)
+          tail -12 seed.log
+          cat > walk.mjs <<'JS'
+          import { chromium } from '@playwright/test'
+          const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1280, height: 860 } })
+          p.on('pageerror', e => console.log('PAGEERROR', e.message))
+          p.on('response', r => { if (/dividend/.test(r.url()) && /fineract/.test(r.url())) console.log('API', r.request().method(), r.status(), r.url().split('/v1')[1], r.request().postData() ?? '') })
+          const shot = n => p.screenshot({ path: `out/${n}.png` })
+          const see = async t => { await p.getByText(t, { exact: false }).first().waitFor({ timeout: 20000 }); console.log('SEEN', t) }
+          try {
+            await p.goto('http://localhost:5173/login')
+            await p.locator('input[name="username"]').fill('mifos'); await p.locator('input[name="password"]').fill('password')
+            await p.getByRole('button', { name: /sign in|login|log in/i }).first().click()
+            await p.waitForURL(/home/, { timeout: 30000 })
+            await p.goto('http://localhost:5173/products/share-products/1'); await see('Member Shares'); await p.waitForTimeout(800); await shot('1-product')
+            await p.getByRole('button', { name: 'Dividends' }).click(); await see('980.50 USD'); await shot('2-list')
+            await p.getByRole('link', { name: 'Initiate Dividend' }).click()
+            await p.getByLabel('Period Start Date*').fill('2025-07-01'); await p.getByLabel('Period End Date*').fill('2025-07-01'); await p.getByLabel('Amount (USD)*').fill('10.005')
+            await p.getByRole('button', { name: 'Submit' }).click(); await see('must be after'); await see('up to 2 decimals'); await shot('3-errors')
+            await p.getByLabel('Period End Date*').fill('2025-09-30'); await p.getByLabel('Amount (USD)*').fill('1100.75'); await shot('4-form')
+            await p.getByRole('button', { name: 'Submit' }).click(); await see('Dividend initiated.'); await see('1,100.75 USD'); await shot('5-created')
+            console.log('ROWS', JSON.stringify(await p.locator('tbody tr').allInnerTexts()))
+            await p.goto('http://localhost:5173/products/share-products/2/dividends'); await see('No dividends yet.')
+            await p.getByRole('link', { name: 'Initiate Dividend' }).click()
+            await p.getByLabel('Period Start Date*').fill('2025-07-01'); await p.getByLabel('Period End Date*').fill('2025-09-30'); await p.getByLabel('Amount (USD)*').fill('5')
+            await p.getByRole('button', { name: 'Submit' }).click(); await see('No client held shares'); await shot('6-no-shareholders')
+            console.log('ALL STEPS PASS')
+          } catch (e) { console.log('FAILED', String(e).slice(0, 600)); await shot('failed'); process.exitCode = 1 } finally { await b.close() }
+          JS
+          mkdir -p out; npx vite preview --port 5173 --strictPort > preview.log 2>&1 &
+          sleep 6; node walk.mjs
+      - { if: "always() && matrix.part == 'browser'", uses: actions/upload-artifact@v4, with: { name: shots, path: out } }
