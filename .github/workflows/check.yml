@@ -1,0 +1,29 @@
+name: check
+on: { push: { branches: ['ci/360-run-*'] } }
+permissions: { contents: read }
+defaults: { run: { shell: bash } }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { part: [lint, redgreen, unit, build, e2etypes] } }
+    steps:
+      - { uses: actions/checkout@v4, with: { repository: Atishyy27/mifos-x-web-app-react, ref: 4eca110aaa6eeaf9c3412a290d87898aa73590e5, fetch-depth: 0 } }
+      - { uses: actions/setup-node@v4, with: { node-version-file: .nvmrc, cache: npm } }
+      - { uses: actions/setup-java@v4, with: { distribution: temurin, java-version: '17' } }
+      - run: npm ci
+      - if: matrix.part == 'lint'
+        run: npx prettier --check --ignore-unknown . && npm run lint
+      - if: matrix.part == 'redgreen'
+        run: |
+          T="src/hooks/__tests__ src/lib/__tests__/oidc-session"
+          npx vitest run $T > /tmp/b.log 2>&1; a=$?; echo "RESULT fix exit=$a"; grep -E 'Tests |×' /tmp/b.log
+          [ $a = 0 ] || tail -80 /tmp/b.log
+          git fetch -q origin 642f0e159760506c9dd68736b17eb639c1886615
+          git checkout -q 642f0e159760506c9dd68736b17eb639c1886615 -- src/lib/oidc-session.ts src/hooks/use-session-sync.ts src/hooks/use-logout.ts
+          npx vitest run $T > /tmp/a.log 2>&1; b=$?; echo "RESULT old exit=$b"; grep -E 'Tests |×|AssertionError' /tmp/a.log
+          test $a -eq 0 && test $b -ne 0
+        shell: bash {0}
+      - { if: matrix.part == 'unit', run: "npm run generate-sdk && npm run test:coverage 2>&1 | grep -vE '^ .*\\|' | tail -40" }
+      - { if: matrix.part == 'build', run: npm run build }
+      - { if: matrix.part == 'e2etypes', run: "npm run generate-sdk && npm run typecheck:e2e && npm run test:e2e:unit" }
