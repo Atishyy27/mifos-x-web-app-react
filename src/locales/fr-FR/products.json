@@ -622,15 +622,26 @@
     "queued": "Dividende envoyé pour approbation.",
     "loadFailed": "Les dividendes n’ont pas pu être chargés.",
     "saveFailed": "Le dividende n’a pas pu être créé.",
+    "approve": "Approuver le dividende",
+    "approveConfirm": "{{amount}} seront versés sur les comptes d’épargne liés aux comptes d’actions ci-dessous, lors de la prochaine exécution de la tâche « Post Dividends For Shares ». Une approbation est définitive.",
+    "approved": "Dividende approuvé. La prochaine tâche « Post Dividends For Shares » le versera.",
+    "approveFailed": "Le dividende n’a pas pu être approuvé.",
+    "viewFailed": "Le dividende n’a pas pu être chargé.",
+    "notFound": "Ce produit d’actions n’a pas ce dividende.",
+    "period": "{{start}} au {{end}}",
     "fields": {
       "startDate": "Date de début de la période",
       "endDate": "Date de fin de la période",
       "amount": "Montant",
-      "status": "Statut"
+      "status": "Statut",
+      "period": "Période",
+      "client": "Client",
+      "account": "Compte d’actions"
     },
     "status": {
       "initiated": "Initié",
-      "approved": "Approuvé"
+      "approved": "Approuvé",
+      "posted": "Comptabilisé"
     },
     "errors": {
       "required": "Ce champ est obligatoire.",
