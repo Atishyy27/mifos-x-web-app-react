@@ -12,11 +12,17 @@ import fineract from '@/lib/axios'
  * too, but types every request and response as a string.
  */
 
+/** Newer Fineract versions send 100 rows at most */
+const MAX_PAGE_SIZE = 100
+export const PAGE_SIZES = [10, 25, 50, MAX_PAGE_SIZE]
+
+type Status = { id?: number; code?: string; value?: string }
+
 export type Dividend = {
   id: number
   amount?: number
   /** `...initiated` until it is approved; a scheduler job then pays it out */
-  status?: { id?: number; code?: string; value?: string }
+  status?: Status
   dividendPeriodStartDate?: number[]
   dividendPeriodEndDate?: number[]
 }
@@ -29,6 +35,20 @@ export type DividendProduct = {
     decimalPlaces?: number
     inMultiplesOf?: number
   }
+}
+
+/** What one share account gets from a dividend */
+export type AccountDividend = {
+  id: number
+  accountData?: {
+    id?: number
+    accountNo?: string
+    clientId?: number
+    clientName?: string
+  }
+  amount?: number
+  /** `...posted` once the job has paid it into the savings account */
+  status?: Status
 }
 
 export type DividendPayload = {
@@ -74,6 +94,68 @@ export const listDividends = async (
     total: data?.totalFilteredRecords ?? 0,
     dividends: data?.pageItems ?? [],
   }
+}
+
+/**
+ * One dividend, or null when the product has no such dividend. Fineract has no
+ * request for it: GET .../dividend/:id returns the amount of each account, and
+ * does so for a dividend of another product too.
+ */
+export const findDividend = async (
+  productId: number,
+  dividendId: number,
+  signal?: AbortSignal
+): Promise<Dividend | null> => {
+  for (let page = 1; ; page++) {
+    const { dividends, total } = await listDividends(
+      productId,
+      page,
+      MAX_PAGE_SIZE,
+      signal
+    )
+    const found = dividends.find(({ id }) => id === dividendId)
+    if (found) return found
+    if (dividends.length === 0 || page * MAX_PAGE_SIZE >= total) return null
+  }
+}
+
+/** One page of the amounts a dividend gives each share account */
+export const listAccountDividends = async (
+  productId: number,
+  dividendId: number,
+  page: number,
+  pageSize: number,
+  signal?: AbortSignal
+) => {
+  const { data } = await fineract.get<{
+    totalFilteredRecords?: number
+    pageItems?: AccountDividend[]
+  }>(`${path(productId)}/${dividendId}`, {
+    signal,
+    params: {
+      offset: (page - 1) * pageSize,
+      limit: pageSize,
+      orderBy: 'id',
+      sortOrder: 'ASC',
+    },
+  })
+  return {
+    total: data?.totalFilteredRecords ?? 0,
+    accounts: data?.pageItems ?? [],
+  }
+}
+
+/** Resolves to false when maker-checker only queued the approval */
+export const approveDividend = async (
+  productId: number,
+  dividendId: number
+): Promise<boolean> => {
+  const { data } = await fineract.put<{ rollbackTransaction?: boolean }>(
+    `${path(productId)}/${dividendId}`,
+    {},
+    { params: { command: 'approve' } }
+  )
+  return !data?.rollbackTransaction
 }
 
 /** Resolves to false when maker-checker only queued it for approval */

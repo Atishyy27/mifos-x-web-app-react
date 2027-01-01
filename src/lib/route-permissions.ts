@@ -185,6 +185,10 @@ const ROUTE_RULES: RouteRule[] = [
     pattern: '/products/share-products/:id/dividends/create',
     permission: 'CREATE_DIVIDEND_SHAREPRODUCT',
   },
+  {
+    pattern: '/products/share-products/:id/dividends/:dividendId',
+    permission: 'READ_DIVIDEND_SHAREPRODUCT',
+  },
 ]
 
 /**

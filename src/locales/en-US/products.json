@@ -622,15 +622,26 @@
     "queued": "Dividend sent for approval.",
     "loadFailed": "The dividends could not be loaded.",
     "saveFailed": "The dividend could not be created.",
+    "approve": "Approve Dividend",
+    "approveConfirm": "{{amount}} will be paid into the savings accounts linked to the share accounts below, the next time the “Post Dividends For Shares” job runs. An approval can’t be undone.",
+    "approved": "Dividend approved. The next “Post Dividends For Shares” job will pay it.",
+    "approveFailed": "The dividend could not be approved.",
+    "viewFailed": "The dividend could not be loaded.",
+    "notFound": "This share product has no such dividend.",
+    "period": "{{start}} to {{end}}",
     "fields": {
       "startDate": "Period Start Date",
       "endDate": "Period End Date",
       "amount": "Amount",
-      "status": "Status"
+      "status": "Status",
+      "period": "Period",
+      "client": "Client",
+      "account": "Share Account"
     },
     "status": {
       "initiated": "Initiated",
-      "approved": "Approved"
+      "approved": "Approved",
+      "posted": "Posted"
     },
     "errors": {
       "required": "This field is required.",

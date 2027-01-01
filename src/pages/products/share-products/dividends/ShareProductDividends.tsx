@@ -6,7 +6,7 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/.
  */
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 
@@ -14,13 +14,6 @@ import { AppBreadCrumbs } from '@/components/custom/breadcrumbs/AppBreadCrumbs'
 import { HasPermission } from '@/components/custom/permissions/PermissionGuard'
 import RouteSuccessMessage from '@/components/custom/route-success-message/RouteSuccessMessage'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import {
   Table,
   TableBody,
@@ -31,14 +24,15 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { formatDate } from '@/lib/date-utils'
+import DividendPager from './DividendPager'
 import {
   getDividendProduct,
   listDividends,
+  PAGE_SIZES,
   type Dividend,
   type DividendProduct,
 } from './dividendsApi'
-
-const PAGE_SIZES = [10, 25, 50, 100]
+import { useDividendText } from './useDividendText'
 
 type Loaded = {
   key?: string
@@ -49,6 +43,7 @@ type Loaded = {
 }
 
 const DividendList = ({ productId }: { productId: number }) => {
+  const navigate = useNavigate()
   const { t, i18n } = useTranslation('products')
   const { t: tc } = useTranslation('common')
   const [page, setPage] = useState(1)
@@ -79,25 +74,10 @@ const DividendList = ({ productId }: { productId: number }) => {
   const ready = loaded.key === key && !loaded.failed
   const failed = loaded.key === key && loaded.failed
   const { product, total = 0 } = loaded
+  const text = useDividendText(product?.currency)
   const dividends = ready ? (loaded.dividends ?? []) : []
   const pages = Math.max(1, Math.ceil(total / pageSize))
   const productPath = `/products/share-products/${productId}`
-
-  const amount = (value?: number) => {
-    if (value === undefined) return '—'
-    const digits = product?.currency?.decimalPlaces
-    const number = new Intl.NumberFormat(i18n.language, {
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits ?? 6,
-    }).format(value)
-    return `${number} ${product?.currency?.code ?? ''}`.trim()
-  }
-  const status = ({ status }: Dividend) => {
-    const name = status?.code?.split('.').pop()
-    return name === 'initiated' || name === 'approved'
-      ? t(`shareDividends.status.${name}`)
-      : (status?.value ?? '—')
-  }
 
   return (
     <div className="min-h-screen px-6 py-10 max-w-7xl mx-auto text-[15px]">
@@ -125,45 +105,13 @@ const DividendList = ({ productId }: { productId: number }) => {
             </Link>
           </Button>
         </HasPermission>
-        <div className="flex items-center gap-2 ml-auto">
-          <Select
-            value={String(pageSize)}
-            onValueChange={value => {
-              setPageSize(Number(value))
-              setPage(1)
-            }}
-          >
-            <SelectTrigger
-              aria-label={tc('pagination.itemsPerPage')}
-              className="w-[140px] h-11 text-base"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PAGE_SIZES.map(size => (
-                <SelectItem key={size} value={String(size)}>
-                  {size}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page === 1}
-            onClick={() => setPage(page - 1)}
-          >
-            {tc('actions.prev')}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!ready || page >= pages}
-            onClick={() => setPage(page + 1)}
-          >
-            {tc('actions.next')}
-          </Button>
-        </div>
+        <DividendPager
+          page={page}
+          pageSize={pageSize}
+          hasNext={ready && page < pages}
+          onPage={setPage}
+          onPageSize={setPageSize}
+        />
       </div>
 
       {failed && (
@@ -208,17 +156,34 @@ const DividendList = ({ productId }: { productId: number }) => {
           </TableHeader>
           <TableBody>
             {dividends.map(dividend => (
-              <TableRow key={dividend.id} className="text-base">
+              <TableRow
+                key={dividend.id}
+                onClick={() =>
+                  navigate(`${productPath}/dividends/${dividend.id}`)
+                }
+                className="cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors text-base"
+              >
                 <TableCell className="px-6 py-4">
-                  {formatDate(dividend.dividendPeriodStartDate, i18n.language)}
+                  {/* The row's own click would open the page a second time */}
+                  <Link
+                    to={`${productPath}/dividends/${dividend.id}`}
+                    onClick={e => e.stopPropagation()}
+                  >
+                    {formatDate(
+                      dividend.dividendPeriodStartDate,
+                      i18n.language
+                    )}
+                  </Link>
                 </TableCell>
                 <TableCell className="px-6 py-4">
                   {formatDate(dividend.dividendPeriodEndDate, i18n.language)}
                 </TableCell>
                 <TableCell className="px-6 py-4">
-                  {amount(dividend.amount)}
+                  {text.amount(dividend.amount)}
                 </TableCell>
-                <TableCell className="px-6 py-4">{status(dividend)}</TableCell>
+                <TableCell className="px-6 py-4">
+                  {text.status(dividend.status)}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>

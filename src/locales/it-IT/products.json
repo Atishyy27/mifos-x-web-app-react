@@ -622,15 +622,26 @@
     "queued": "Dividendo inviato per l’approvazione.",
     "loadFailed": "Impossibile caricare i dividendi.",
     "saveFailed": "Impossibile creare il dividendo.",
+    "approve": "Approva dividendo",
+    "approveConfirm": "{{amount}} saranno versati sui conti di risparmio collegati ai conti azionari qui sotto, alla prossima esecuzione del processo “Post Dividends For Shares”. Un’approvazione non può essere annullata.",
+    "approved": "Dividendo approvato. Il prossimo processo “Post Dividends For Shares” lo pagherà.",
+    "approveFailed": "Impossibile approvare il dividendo.",
+    "viewFailed": "Impossibile caricare il dividendo.",
+    "notFound": "Questo prodotto azionario non ha questo dividendo.",
+    "period": "{{start}} - {{end}}",
     "fields": {
       "startDate": "Data di inizio del periodo",
       "endDate": "Data di fine del periodo",
       "amount": "Importo",
-      "status": "Stato"
+      "status": "Stato",
+      "period": "Periodo",
+      "client": "Cliente",
+      "account": "Conto azionario"
     },
     "status": {
       "initiated": "Avviato",
-      "approved": "Approvato"
+      "approved": "Approvato",
+      "posted": "Contabilizzato"
     },
     "errors": {
       "required": "Questo campo è obbligatorio.",
