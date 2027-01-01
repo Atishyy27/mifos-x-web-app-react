@@ -1,0 +1,61 @@
+name: check
+on: { push: { branches: ['ci/448-probe-*'] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { image: ['', 'apache/fineract:develop'] }
+    steps:
+      - { uses: actions/checkout@v4, with: { repository: openMF/mifos-x-web-app-react, ref: e4da8f21707cf8cee386205b09abe5bab90953c6 } }
+      - name: fineract
+        env: { FINERACT_IMAGE: "${{ matrix.image }}" }
+        run: |
+          [ -n "$FINERACT_IMAGE" ] || unset FINERACT_IMAGE
+          docker compose -f docker-compose.e2e.yml up -d --wait --wait-timeout 600
+      - name: probe
+        run: |
+          cat > probe.py <<'PY'
+          import json,ssl,urllib.request,urllib.error,base64,sys
+          C=ssl._create_unverified_context(); B='https://localhost:3000/fineract-provider/api/v1'
+          H={'Authorization':'Basic '+base64.b64encode(b'mifos:password').decode(),'Fineract-Platform-TenantId':'default','Content-Type':'application/json'}
+          def call(m,p,b=None,show=900):
+              r=urllib.request.Request(B+p,method=m,headers=H,data=json.dumps(b).encode() if b is not None else None)
+              try:
+                  with urllib.request.urlopen(r,context=C) as x: s,t=x.status,x.read().decode()
+              except urllib.error.HTTPError as e: s,t=e.code,e.read().decode()
+              print(f'\n>> {m} {p}\n   sent {json.dumps(b)[:300]}\n   {s} {t[:show]}',flush=True)
+              try: return s,json.loads(t)
+              except Exception: return s,t
+          D={'dateFormat':'dd MMMM yyyy','locale':'en'}
+          _,c=call('POST','/clients',{**D,'officeId':1,'firstname':'Asha','lastname':'Holder','legalFormId':1,'active':True,'activationDate':'01 January 2025','submittedOnDate':'01 January 2025'}); cid=c['clientId']
+          _,sp=call('POST','/savingsproducts',{'name':'Div Savings','shortName':'DVSV','currencyCode':'USD','digitsAfterDecimal':2,'inMultiplesOf':1,'nominalAnnualInterestRate':1,'interestCompoundingPeriodType':1,'interestPostingPeriodType':4,'interestCalculationType':1,'interestCalculationDaysInYearType':365,'accountingRule':1,'locale':'en'})
+          _,sa=call('POST','/savingsaccounts',{**D,'clientId':cid,'productId':sp['resourceId'],'submittedOnDate':'01 January 2025'}); sid=sa['savingsId']
+          call('POST',f'/savingsaccounts/{sid}?command=approve',{**D,'approvedOnDate':'01 January 2025'},200); call('POST',f'/savingsaccounts/{sid}?command=activate',{**D,'activatedOnDate':'01 January 2025'},200)
+          def prod(n,s): return call('POST','/products/share',{**D,'name':n,'shortName':s,'description':n,'currencyCode':'USD','digitsAfterDecimal':2,'inMultiplesOf':1,'totalShares':1000,'sharesIssued':1000,'unitPrice':10,'minimumShares':1,'nominalShares':10,'maximumShares':100,'allowDividendCalculationForInactiveClients':True,'accountingRule':1,'marketPricePeriods':[],'chargesSelected':[]})[1]['resourceId']
+          p=prod('Member Shares','MSHR'); empty=prod('Empty Shares','ESHR')
+          _,a=call('POST','/accounts/share',{**D,'clientId':cid,'productId':p,'submittedDate':'01 January 2025','applicationDate':'01 January 2025','requestedShares':10,'savingsAccountId':sid,'externalId':'x1'}); aid=a['resourceId']
+          call('POST',f'/accounts/share/{aid}?command=approve',{**D,'approvedDate':'01 January 2025','note':''},200); call('POST',f'/accounts/share/{aid}?command=activate',{**D,'activatedDate':'01 January 2025'},200)
+          u=f'/shareproduct/{p}/dividend'
+          def div(s,e,amt,q=u,loc='en'): return call('POST',q,{'dividendPeriodStartDate':s,'dividendPeriodEndDate':e,'dividendAmount':amt,'dateFormat':'yyyy-MM-dd','locale':loc},700)
+          print('\n===== EMPTY LIST'); call('GET',u)
+          print('\n===== CREATE'); div('2025-02-01','2025-03-01',50.25)
+          print('\n===== SAME DAY'); div('2025-02-01','2025-02-01',50)
+          print('\n===== END BEFORE START'); div('2025-03-01','2025-02-01',50)
+          print('\n===== ZERO / NEGATIVE / 3 DECIMALS'); div('2025-02-01','2025-03-01',0); div('2025-02-01','2025-03-01',-5); div('2025-02-01','2025-03-01',1.005)
+          print('\n===== FUTURE END'); div('2025-02-01','2030-03-01',10)
+          print('\n===== NO SHAREHOLDERS'); div('2025-02-01','2025-03-01',50,f'/shareproduct/{empty}/dividend')
+          print('\n===== BEFORE ANY SHARES'); div('2020-02-01','2020-03-01',50)
+          print('\n===== UNKNOWN PRODUCT'); call('GET','/shareproduct/99999/dividend')
+          for i in range(12): div('2025-02-01',f'2025-04-{i+1:02d}',100+i)
+          print('\n===== PAGING')
+          for q in ('','?limit=100&offset=0','?limit=5&offset=5','?limit=100&offset=0&orderBy=pod.id&sortOrder=DESC','?limit=100&offset=0&orderBy=id&sortOrder=DESC'):
+              s,d=call('GET',u+q,show=260)
+              if isinstance(d,dict) and 'pageItems' in d: print('   total',d.get('totalFilteredRecords'),'ids',[i['id'] for i in d['pageItems']])
+          print('\n===== DETAIL + APPROVE'); s,d=call('GET',u); i=d['pageItems'][0]['id']; call('GET',f'{u}/{i}'); call('PUT',f'{u}/{i}?command=approve',{}); call('GET',u+'?limit=2'); call('GET',f'{u}/{i}'); call('PUT',f'{u}/{i}?command=approve',{})
+          print('\n===== PERMISSIONS'); s,d=call('GET','/permissions',show=10); print([x['code'] for x in d if 'DIVIDEND' in x['code']])
+
+          PY
+          python3 probe.py
